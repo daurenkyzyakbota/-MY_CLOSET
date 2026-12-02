@@ -47,9 +47,34 @@ const request = (body) =>
 test('feed filters normalize case and hashtag without accepting unknown data types or excess lengths', () => {
   assert.deepEqual(
     feedFilters({ query: ' Белая рубашка ', tag: '#ЛЕТО', occasion: ' Casual ', style: 'MINIMAL' }),
-    { query: 'белая рубашка', tag: 'лето', occasion: 'casual', style: 'minimal' },
+    {
+      query: 'белая рубашка',
+      tag: 'лето',
+      occasion: 'casual',
+      style: 'minimal',
+      sort: '',
+      period: '',
+      kind: '',
+    },
   );
-  assert.deepEqual(feedFilters({}), { query: '', tag: '', occasion: '', style: '' });
+  assert.deepEqual(feedFilters({}), {
+    query: '',
+    tag: '',
+    occasion: '',
+    style: '',
+    sort: '',
+    period: '',
+    kind: '',
+  });
+  assert.deepEqual(feedFilters({ sort: 'popular', period: 'week', kind: 'poll' }), {
+    query: '',
+    tag: '',
+    occasion: '',
+    style: '',
+    sort: 'popular',
+    period: 'week',
+    kind: 'poll',
+  });
   for (const input of [
     { query: null },
     { query: 0 },
@@ -59,6 +84,9 @@ test('feed filters normalize case and hashtag without accepting unknown data typ
     { query: 'x'.repeat(101) },
     { tag: 'x'.repeat(41) },
     { style: 'x'.repeat(101) },
+    { sort: 'random' },
+    { period: 'year' },
+    { kind: 'video' },
   ])
     assert.throws(() => feedFilters(input), SocialError);
 });
@@ -112,7 +140,15 @@ test('filtered feed binds every search value while retaining the central privacy
   });
   assert.deepEqual(result, { posts: [], nextCursor: null });
   assert.equal(captured.sql.includes(query), false);
-  assert.deepEqual(captured.values.slice(4), [null, query.toLowerCase(), '%_', 'work', 'casual']);
+  assert.deepEqual(captured.values.slice(4), [
+    null,
+    query.toLowerCase(),
+    '%_',
+    'work',
+    'casual',
+    0,
+    false,
+  ]);
   assert.match(captured.sql, /mycloset_blocks/);
   assert.match(captured.sql, /NOT p\.private/);
   assert.match(captured.sql, /visibility='friends'/);
@@ -295,4 +331,65 @@ test('social client preserves rate-limit retry metadata for the interface', asyn
   } finally {
     globalThis.fetch = original;
   }
+});
+
+test('popular feed pages by likes, date and id, and keeps its own cursors', async () => {
+  const calls = [];
+  const row = {
+    id: 'p2',
+    user_id: 'u1',
+    cursor_at: '2026-11-30T10:00:00.000000Z',
+    rank_score: '5',
+  };
+  const service = createSocialService({
+    pool: {
+      query: async (sql, values) => {
+        calls.push({ sql, values });
+        return { rows: [] };
+      },
+    },
+  });
+  await service.execute('posts.list', { sort: 'popular', period: 'week', kind: 'poll' });
+  assert.match(
+    calls[0].sql,
+    /ORDER BY \(SELECT count\(\*\) FROM public\.mycloset_likes l WHERE l\.post_id=s\.id\) DESC,s\.created_at DESC/,
+  );
+  assert.deepEqual(calls[0].values.slice(9), [7, true, 0]);
+  const kind = (await import('node:crypto'))
+    .createHash('sha256')
+    .update(
+      JSON.stringify({
+        query: '',
+        tag: '',
+        occasion: '',
+        style: '',
+        sort: 'popular',
+        period: '',
+        kind: '',
+      }),
+    )
+    .digest('hex');
+  const cursor = encodeCursor(`posts:public::filters:${kind}`, {
+    at: row.cursor_at,
+    id: row.id,
+    n: 5,
+  });
+  await service.execute('posts.list', { sort: 'popular', cursor });
+  assert.deepEqual(calls[1].values.slice(9), [0, false, 5]);
+  assert.match(calls[1].sql, /<\(\$12::bigint,\$2,\$3\)/);
+  // A newest-first cursor cannot be reused for the popular order.
+  const newest = encodeCursor('posts:public:', { at: row.cursor_at, id: row.id });
+  await assert.rejects(
+    service.execute('posts.list', { sort: 'popular', cursor: newest }),
+    (error) => error.status === 400,
+  );
+  const broken = encodeCursor(`posts:public::filters:${kind}`, {
+    at: row.cursor_at,
+    id: row.id,
+    n: -1,
+  });
+  await assert.rejects(
+    service.execute('posts.list', { sort: 'popular', cursor: broken }),
+    (error) => error.status === 400,
+  );
 });

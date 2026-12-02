@@ -42,13 +42,14 @@ const adminItem = {
   key: 'admin',
   label: 'Админ-панель',
   icon: 'lock',
-  description: 'Жалобы, пользователи и роли',
+  description: 'Жалобы, пользователи и статистика',
 };
-// Inside the admin panel the menu shows only its three sections.
+// Inside the admin panel the menu shows only its sections.
 const adminNavigation = [
   { href: '/admin', key: 'admin-home', label: 'Главное', icon: 'home', exact: true },
   { href: '/admin/reports', key: 'admin-reports', label: 'Жалобы', icon: 'warning' },
   { href: '/admin/users', key: 'admin-users', label: 'Пользователи', icon: 'users' },
+  { href: '/admin/stats', key: 'admin-stats', label: 'Статистика', icon: 'chart' },
 ];
 const mobile = [
   { href: '/', key: 'home', label: 'Главная', icon: 'home' },

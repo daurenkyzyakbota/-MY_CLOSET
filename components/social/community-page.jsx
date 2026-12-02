@@ -26,7 +26,31 @@ const tabs = [
   ['profile', 'Мой профиль', 'user'],
 ];
 
-const noFeedFilters = { query: '', tag: '', occasion: '', style: '' };
+const noFeedFilters = {
+  query: '',
+  tag: '',
+  occasion: '',
+  style: '',
+  sort: '',
+  period: '',
+  kind: '',
+};
+const FEED_SORTS = [
+  ['', 'Новые'],
+  ['popular', 'Популярные'],
+  ['discussed', 'Обсуждаемые'],
+];
+const FEED_PERIODS = { '': 'За всё время', week: 'За неделю', month: 'За месяц' };
+const FEED_PARAMS = [
+  ['query', 'q'],
+  ['tag', 'tag'],
+  ['occasion', 'occasion'],
+  ['style', 'style'],
+  ['sort', 'sort'],
+  ['period', 'period'],
+  ['kind', 'kind'],
+];
+const pick = (value, options) => (options.includes(value) ? value : '');
 const normalized = (value) =>
   String(value || '')
     .trim()
@@ -38,6 +62,9 @@ const normalizeFeedFilters = (value) => ({
   tag: normalized(value.tag).replace(/^#+/, '').trim().slice(0, 40),
   occasion: normalized(value.occasion).slice(0, 100),
   style: normalized(value.style).slice(0, 100),
+  sort: pick(value.sort, ['popular', 'discussed']),
+  period: pick(value.period, ['week', 'month']),
+  kind: pick(value.kind, ['poll']),
 });
 function postMatchesFilters(post, filters) {
   if (
@@ -53,6 +80,7 @@ function postMatchesFilters(post, filters) {
   )
     return false;
   if (filters.occasion && normalized(post.snapshot?.occasion) !== filters.occasion) return false;
+  if (filters.kind === 'poll' && !post.poll) return false;
   return !filters.style || normalized(post.snapshot?.style) === filters.style;
 }
 
@@ -78,7 +106,7 @@ export function PostsList({
     { enabled },
   );
   if (privateSection && !social.profile) return <SocialAccessNote />;
-  const narrowed = Object.values(filters).some(Boolean);
+  const narrowed = Object.entries(filters).some(([key, value]) => key !== 'sort' && value);
   const labels = {
     public: [
       'Первые образы ещё впереди',
@@ -212,12 +240,9 @@ function FeedExplorer({ scope, onScopeChange }) {
   const form = useRef(null);
   const search = useRef(null);
   const filterPanelId = useId();
-  const applied = normalizeFeedFilters({
-    query: params.get('q'),
-    tag: params.get('tag'),
-    occasion: params.get('occasion'),
-    style: params.get('style'),
-  });
+  const applied = normalizeFeedFilters(
+    Object.fromEntries(FEED_PARAMS.map(([field, key]) => [field, params.get(key)])),
+  );
   const appliedKey = JSON.stringify(applied);
   const [draft, setDraft] = useState(applied);
   const [showFilters, setShowFilters] = useState(false);
@@ -228,12 +253,7 @@ function FeedExplorer({ scope, onScopeChange }) {
   function apply(value) {
     const filters = normalizeFeedFilters(value);
     const next = new URLSearchParams(params.toString());
-    for (const [field, key] of [
-      ['query', 'q'],
-      ['tag', 'tag'],
-      ['occasion', 'occasion'],
-      ['style', 'style'],
-    ]) {
+    for (const [field, key] of FEED_PARAMS) {
       if (filters[field]) next.set(key, filters[field]);
       else next.delete(key);
     }
@@ -253,6 +273,8 @@ function FeedExplorer({ scope, onScopeChange }) {
     ['tag', applied.tag && `#${applied.tag}`],
     ['occasion', occasionLabel],
     ['style', styleLabel],
+    ['period', applied.period && FEED_PERIODS[applied.period]],
+    ['kind', applied.kind === 'poll' && 'Только опросы «А или Б»'],
   ].filter(([, label]) => label);
   const advancedCount = activeFilters.filter(([key]) => key !== 'query').length;
   const update = (key, value) => setDraft((current) => ({ ...current, [key]: value }));
@@ -336,6 +358,19 @@ function FeedExplorer({ scope, onScopeChange }) {
           </AppButton>
         </div>
 
+        <div className="community-sort-row" role="group" aria-label="Порядок ленты">
+          {FEED_SORTS.map(([value, label]) => (
+            <AppButton
+              key={value || 'newest'}
+              className={`community-sort-chip${applied.sort === value ? ' is-selected' : ''}`}
+              aria-pressed={applied.sort === value}
+              onClick={() => apply({ ...draft, sort: value })}
+            >
+              {label}
+            </AppButton>
+          ))}
+        </div>
+
         <div id={filterPanelId} hidden={!showFilters}>
           <div className="community-filter-grid">
             <Field label="Тег">
@@ -384,6 +419,28 @@ function FeedExplorer({ scope, onScopeChange }) {
                   ))}
               </select>
             </Field>
+            <Field label="Период">
+              <select
+                name="feedPeriod"
+                value={draft.period}
+                onChange={(event) => update('period', event.target.value)}
+              >
+                {Object.entries(FEED_PERIODS).map(([key, label]) => (
+                  <option value={key} key={key || 'all'}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <label className="community-poll-filter">
+              <input
+                type="checkbox"
+                name="feedPolls"
+                checked={draft.kind === 'poll'}
+                onChange={(event) => update('kind', event.target.checked ? 'poll' : '')}
+              />
+              Только опросы «А или Б»
+            </label>
           </div>
           <AppButton type="submit" className="btn btn-secondary community-apply-filters">
             Применить фильтры

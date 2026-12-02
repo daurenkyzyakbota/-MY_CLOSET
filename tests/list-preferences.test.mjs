@@ -40,7 +40,10 @@ test('wardrobe, favorites and shopping restore independent tab preferences', () 
   assert.equal(writeListPreferences(storage, LIST_PREFERENCE_KEYS.wardrobe, saved), true);
   writeListPreferences(storage, LIST_PREFERENCE_KEYS.favorites, favorite);
   writeListPreferences(storage, LIST_PREFERENCE_KEYS.shopping, shopping);
-  assert.deepEqual(readListPreferences(storage, LIST_PREFERENCE_KEYS.wardrobe, wardrobe), saved);
+  assert.deepEqual(readListPreferences(storage, LIST_PREFERENCE_KEYS.wardrobe, wardrobe), {
+    ...WARDROBE_PREFERENCES,
+    ...saved,
+  });
   assert.deepEqual(
     readListPreferences(storage, LIST_PREFERENCE_KEYS.favorites, wardrobe),
     favorite,

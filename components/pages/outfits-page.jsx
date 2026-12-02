@@ -5,18 +5,20 @@ import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { AppButton } from '@/components/ui/app-button.jsx';
 import { useCloset } from '@/components/providers/closet-provider.jsx';
-import { outfitStatus, SEASONS } from '@/lib/data/model.js';
+import { localDate, outfitStatus, SEASONS } from '@/lib/data/model.js';
+import {
+  OUTFIT_FILTERS,
+  OUTFIT_SORTS,
+  WEAR_FILTERS,
+  searchOutfits,
+  wearIndex,
+} from '@/lib/data/closet-search.js';
 import { OCCASIONS, STYLE_OPTIONS } from '@/lib/styling/stylist.js';
 import { EmptyState, Icon, Loading, PageHeader } from '@/components/ui/ui.jsx';
 import OutfitCard from '@/components/cards/outfit-card.jsx';
 import OutfitForm from '@/components/forms/outfit-form.jsx';
 
-const defaults = { query: '', occasion: '', status: '', sort: 'newest' };
-const normalize = (value) =>
-  String(value || '')
-    .normalize('NFKC')
-    .toLocaleLowerCase('ru')
-    .replace(/ё/g, 'е');
+const defaults = OUTFIT_FILTERS;
 
 export default function OutfitsPage({ create = false }) {
   return (
@@ -38,6 +40,10 @@ function OutfitsContent({ create = false }) {
         query: urlQuery.slice(0, 200),
         occasion: '',
         status: '',
+        season: '',
+        style: '',
+        favorites: '',
+        worn: '',
       }));
   }, [urlQuery]);
   function clearQueryUrl() {
@@ -57,17 +63,19 @@ function OutfitsContent({ create = false }) {
   }
   const search = useRef(null);
   const outfits = state.outfits;
+  const wear = useMemo(() => wearIndex(state.wearLog, localDate()), [state.wearLog]);
+  const styles = useMemo(
+    () =>
+      [...new Set(outfits.map((outfit) => outfit.style?.trim()).filter(Boolean))].sort((a, b) =>
+        (STYLE_OPTIONS[a] || a).localeCompare(STYLE_OPTIONS[b] || b, 'ru'),
+      ),
+    [outfits],
+  );
   const results = useMemo(() => {
-    const words = normalize(filters.query).trim().split(/\s+/).filter(Boolean);
     const byId = new Map(state.items.map((item) => [item.id, item]));
-    const result = outfits.filter((outfit) => {
-      if (filters.occasion && outfit.occasion !== filters.occasion) return false;
-      const complete = outfitStatus(outfit, state.items).complete;
-      if ((filters.status === 'ready' && !complete) || (filters.status === 'attention' && complete))
-        return false;
+    const text = (outfit) => {
       const garments = outfit.itemIds.map((id) => byId.get(id)).filter(Boolean);
-      const text = normalize(
-        [
+      return [
           outfit.name,
           outfit.description,
           OCCASIONS[outfit.occasion],
@@ -76,25 +84,19 @@ function OutfitsContent({ create = false }) {
           SEASONS[outfit.season],
           ...garments.flatMap((item) => [item.name, item.brand]),
           ...(outfit.missingItems || []).map((item) => item.name),
-        ]
-          .filter(Boolean)
-          .join(' '),
-      );
-      return words.every((word) => text.includes(word));
+      ]
+        .filter(Boolean)
+        .join(' ');
+    };
+    return searchOutfits(outfits, filters, {
+      complete: (outfit) => outfitStatus(outfit, state.items).complete,
+      text,
+      wear,
     });
-    const newest = (a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id);
-    return result.sort(
-      filters.sort === 'name'
-        ? (a, b) => a.name.localeCompare(b.name, 'ru', { numeric: true }) || newest(a, b)
-        : filters.sort === 'oldest'
-          ? (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)
-          : filters.sort === 'favorite'
-            ? (a, b) => Number(b.favorite) - Number(a.favorite) || newest(a, b)
-            : newest,
-    );
-  }, [outfits, state.items, filters]);
-  const active =
-    !!filters.query.trim() || !!filters.occasion || !!filters.status || filters.sort !== 'newest';
+  }, [outfits, state.items, filters, wear]);
+  const active = Object.entries(filters).some(([key, value]) =>
+    key === 'sort' ? value !== 'newest' : Boolean(String(value).trim()),
+  );
   const update = (key, value) => {
     if (key === 'query') clearQueryUrl();
     setFilters((current) => ({ ...current, [key]: value }));
@@ -133,7 +135,7 @@ function OutfitsContent({ create = false }) {
                 className="search-input"
                 type="search"
                 maxLength={200}
-                placeholder="Название, вещь или описание"
+                placeholder="Название, вещь, повод или сезон"
                 aria-label="Поиск образов"
                 value={filters.query}
                 onChange={(event) => update('query', event.target.value)}
@@ -174,14 +176,61 @@ function OutfitsContent({ create = false }) {
               <option value="attention">Нужно дополнить</option>
             </select>
             <select
+              aria-label="Сезон образа"
+              value={filters.season}
+              onChange={(event) => update('season', event.target.value)}
+            >
+              <option value="">Все сезоны</option>
+              {Object.entries(SEASONS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            {styles.length > 0 && (
+              <select
+                aria-label="Стиль образа"
+                value={filters.style}
+                onChange={(event) => update('style', event.target.value)}
+              >
+                <option value="">Все стили</option>
+                {styles.map((style) => (
+                  <option key={style} value={style}>
+                    {STYLE_OPTIONS[style] || style}
+                  </option>
+                ))}
+              </select>
+            )}
+            <select
+              aria-label="Как часто надевали"
+              value={filters.worn}
+              onChange={(event) => update('worn', event.target.value)}
+            >
+              <option value="">Любая носка</option>
+              {Object.entries(WEAR_FILTERS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <label className="outfit-favorite-filter">
+              <input
+                type="checkbox"
+                checked={filters.favorites === 'yes'}
+                onChange={(event) => update('favorites', event.target.checked ? 'yes' : '')}
+              />
+              Только любимые
+            </label>
+            <select
               aria-label="Порядок образов"
               value={filters.sort}
               onChange={(event) => update('sort', event.target.value)}
             >
-              <option value="newest">Сначала новые</option>
-              <option value="oldest">Сначала добавленные</option>
-              <option value="name">По названию</option>
-              <option value="favorite">Сначала любимые</option>
+              {Object.entries(OUTFIT_SORTS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
             </select>
           </div>
           <div className="results-line outfit-filter-summary">
@@ -206,7 +255,7 @@ function OutfitsContent({ create = false }) {
         <EmptyState
           icon="search"
           title="Образы не найдены"
-          description="Попробуйте другое название, повод или готовность образа."
+          description="Попробуйте другие слова или снимите часть фильтров."
         >
           <AppButton className="button button-primary" onClick={resetFilters}>
             Сбросить фильтры образов

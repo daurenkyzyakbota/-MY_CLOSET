@@ -308,3 +308,60 @@ test('an author deleting their own post does not touch reports', async () => {
   assert.equal(db.writes().filter(({ sql }) => sql.startsWith('DELETE FROM public.mycloset_posts')).length, 1);
   assert.equal(db.writes().filter(({ sql }) => sql.startsWith('UPDATE public.mycloset_reports')).length, 0);
 });
+
+test('admin statistics validate the period and time zone and shape the counters', async () => {
+  const db = fakeDatabase(roles(), (sql) => {
+    if (sql.includes('AS users_total'))
+      return {
+        rows: [
+          {
+            since: new Date('2026-11-03T19:00:00Z'),
+            users_total: '12',
+            posts_total: '30',
+            users: '4',
+            users_prev: '2',
+            active: '6',
+            active_prev: '0',
+            reports_removed: '1',
+            open_reports: '2',
+          },
+        ],
+      };
+    if (sql.includes('generate_series'))
+      return { rows: [{ day: '2026-12-01', users: '1', posts: '2', comments: '0', likes: '5', messages: '3' }] };
+    if (sql.includes('jsonb_array_elements_text(s.tags)')) return { rows: [{ tag: 'осень', n: '3' }] };
+    if (sql.includes('GROUP BY p.user_id')) return { rows: [{ username: 'bota', name: 'Б', likes: '7', posts: '2' }] };
+    return null;
+  });
+  const service = createSocialService({ pool: db.pool });
+  const result = await service.execute('admin.stats', { days: 30, timeZone: 'Asia/Almaty' }, admin);
+  assert.equal(result.days, 30);
+  assert.equal(result.since, '2026-11-03T19:00:00.000Z');
+  assert.deepEqual(result.period.newUsers, { value: 4, previous: 2 });
+  assert.deepEqual(result.period.activeUsers, { value: 6, previous: 0 });
+  assert.equal(result.totals.users, 12);
+  assert.equal(result.reports.removed, 1);
+  assert.deepEqual(result.daily, [{ day: '2026-12-01', users: 1, posts: 2, comments: 0, likes: 5, messages: 3 }]);
+  assert.deepEqual(result.topTags, [{ tag: 'осень', count: 3 }]);
+  assert.deepEqual(result.topAuthors, [{ username: 'bota', name: 'Б', likes: 7, posts: 2 }]);
+  const totals = db.calls.find(({ sql }) => sql.includes('AS users_total'));
+  assert.deepEqual(totals.values, ['Asia/Almaty', 30]);
+  for (const input of [{ days: 14 }, { timeZone: "UTC'; DROP TABLE x;--" }, { timeZone: 'Mars/Base' }, { extra: 1 }])
+    await assert.rejects(service.execute('admin.stats', input, admin), (error) => error.status === 400);
+  await assert.rejects(
+    createSocialService({ pool: fakeDatabase(roles()).pool }).execute('admin.stats', {}, member),
+    (error) => error.status === 403,
+  );
+});
+
+test('admin user list accepts only known sort orders', async () => {
+  const db = fakeDatabase(roles());
+  const service = createSocialService({ pool: db.pool });
+  await service.execute('admin.users.list', { sort: 'reports' }, admin);
+  const list = db.calls.find(({ sql }) => sql.includes('LIMIT 100') && sql.includes('AS reports'));
+  assert.match(list.sql, /ORDER BY reports DESC/);
+  await assert.rejects(
+    service.execute('admin.users.list', { sort: 'p.user_id; DROP' }, admin),
+    (error) => error.status === 400,
+  );
+});

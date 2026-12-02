@@ -1134,3 +1134,408 @@
     border-radius: 0;
   }
 }
+
+/* ---------- Detailed wardrobe and outfit filters ---------- */
+.wardrobe-more-toggle.MuiButton-root,
+.wardrobe-more-toggle {
+  min-height: 44px;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.wardrobe-more-toggle.is-selected {
+  background: var(--rose-soft);
+  color: var(--rose-dark);
+}
+.wardrobe-more-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 12px 14px;
+  margin: -6px 0 16px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--paper);
+}
+.wardrobe-more-filters[hidden] {
+  display: none;
+}
+.wardrobe-more-filters label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.wardrobe-more-filters select {
+  width: 100%;
+  min-height: 44px;
+}
+.wardrobe-more-filters .wardrobe-more-check {
+  display: flex;
+  align-items: center;
+  align-self: end;
+  gap: 4px;
+  min-height: 44px;
+  color: var(--ink);
+  font-size: 14px;
+}
+.wardrobe-active-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: -4px 0 14px;
+}
+.wardrobe-active-filters .community-filter-chip.MuiButton-root,
+.wardrobe-active-filters .community-filter-chip {
+  gap: 8px;
+  max-width: 100%;
+  min-height: 36px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--rose-soft);
+  color: var(--rose-dark);
+  font-size: 12px;
+  line-height: 1.25;
+  text-transform: none;
+}
+.outfit-filters {
+  flex-wrap: wrap;
+}
+/* The search gets its own row so seven controls stay readable. */
+.outfit-filters .search-field {
+  flex: 1 1 100%;
+}
+.outfit-filters .search-field > input.search-input {
+  padding-left: 44px;
+}
+.outfit-filters select {
+  flex: 1 1 130px;
+  max-width: none;
+  min-width: 0;
+}
+.outfit-favorite-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.outfit-favorite-filter input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--rose-deep);
+}
+
+/* ---------- Community feed order ---------- */
+.community-sort-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.community-sort-chip.MuiButton-root,
+.community-sort-chip {
+  min-height: 36px;
+  padding: 4px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 13px;
+  text-transform: none;
+}
+.community-sort-chip.is-selected {
+  border-color: var(--rose-deep);
+  background: var(--rose-soft);
+  color: var(--rose-dark);
+  font-weight: 600;
+}
+.community-poll-filter {
+  display: flex;
+  align-items: center;
+  align-self: end;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 14px;
+}
+.community-poll-filter input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--rose-deep);
+}
+
+/* ---------- Admin: users order and statistics ---------- */
+.admin-sort {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.admin-sort select {
+  width: auto;
+  min-width: 200px;
+  min-height: 40px;
+}
+.admin-stats-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.admin-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+.admin-kpi.stat-card {
+  min-height: 0;
+}
+.admin-kpi > span:not(.stat-icon) {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.admin-kpi .admin-trend {
+  grid-column: 1 / -1;
+  margin-top: 8px;
+}
+.admin-trend {
+  color: var(--muted);
+  font-size: 12px;
+}
+.admin-trend.is-up {
+  color: var(--green);
+}
+.admin-trend.is-down {
+  color: var(--rose-dark);
+}
+.admin-stats-heading {
+  margin: 26px 0 12px;
+  font-size: 18px;
+}
+.admin-charts,
+.admin-ranks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  align-items: start;
+  gap: 14px;
+}
+.admin-chart h3,
+.admin-rank h3,
+.admin-facts h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.admin-chart-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.admin-chart-head strong {
+  font-size: 22px;
+}
+.admin-chart-plot {
+  position: relative;
+  padding-bottom: 20px;
+}
+.admin-chart-plot svg {
+  display: block;
+  width: 100%;
+  height: 150px;
+  overflow: visible;
+}
+.admin-chart-bar {
+  fill: var(--rose-deep);
+  transition: opacity 0.15s;
+}
+.admin-chart-plot:hover .admin-chart-bar:not(.is-hovered) {
+  opacity: 0.55;
+}
+.admin-chart-grid {
+  stroke: var(--line);
+  stroke-dasharray: 3 4;
+  vector-effect: non-scaling-stroke;
+}
+.admin-chart-axis {
+  stroke: var(--line);
+  vector-effect: non-scaling-stroke;
+}
+.admin-chart-max {
+  position: absolute;
+  top: 0;
+  left: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1;
+}
+.admin-chart-ticks {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 16px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.admin-chart-ticks span {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.admin-chart-ticks .is-first {
+  transform: none;
+  left: 0 !important;
+}
+.admin-chart-ticks .is-last {
+  transform: none;
+  right: 0;
+  left: auto !important;
+}
+.admin-chart-tooltip {
+  position: absolute;
+  top: -6px;
+  z-index: 2;
+  display: grid;
+  gap: 2px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font-size: 12px;
+  pointer-events: none;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.admin-chart-tooltip strong {
+  font-size: 15px;
+}
+.admin-stats-table {
+  margin-top: 14px;
+}
+.admin-stats-table summary {
+  cursor: pointer;
+  color: var(--rose-dark);
+  font-weight: 600;
+}
+.admin-table-scroll {
+  max-height: 360px;
+  overflow: auto;
+}
+.admin-stats-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.admin-stats-table th,
+.admin-stats-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  white-space: nowrap;
+}
+.admin-stats-table th:first-child {
+  text-align: left;
+}
+.admin-stats-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--paper);
+  color: var(--muted);
+  font-weight: 600;
+}
+.admin-rank ol {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.admin-rank li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 10px;
+  min-width: 0;
+  font-size: 14px;
+}
+.admin-rank-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.admin-rank-value {
+  font-weight: 600;
+}
+.admin-rank-bar {
+  grid-column: 1 / -1;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--rose-soft);
+  overflow: hidden;
+}
+.admin-rank-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--rose-deep);
+}
+.admin-facts dl {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.admin-facts dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.admin-facts dl > div:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.admin-facts dt {
+  color: var(--muted);
+}
+.admin-facts dd {
+  margin: 0;
+  font-weight: 600;
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .admin-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .admin-charts,
+  .admin-ranks {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wardrobe-more-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 12px;
+  }
+  .wardrobe-more-filters select {
+    font-size: 16px;
+  }
+  .admin-sort select {
+    min-width: 0;
+    flex: 1;
+    font-size: 16px;
+  }
+}

@@ -9,11 +9,22 @@ import {
   CATEGORIES,
   COLORS,
   SEASONS,
+  SUBCATEGORIES,
   categoryCounts,
-  filterItems,
-  sortItems,
   localDate,
 } from '@/lib/data/model.js';
+import {
+  PHOTO_FILTERS,
+  RAINPROOF_FILTERS,
+  WARDROBE_SORTS,
+  WARMTH_FILTERS,
+  WEAR_FILTERS,
+  distinctValues,
+  searchWardrobe,
+  sortWardrobe,
+  wardrobeFilterChips,
+  wearIndex,
+} from '@/lib/data/closet-search.js';
 import { BATCH_ITEM_ACTIONS } from '@/lib/data/item-actions.js';
 import { createWardrobeCsv } from '@/lib/data/wardrobe-csv.js';
 import { STYLE_OPTIONS } from '@/lib/styling/stylist.js';
@@ -24,6 +35,7 @@ import ItemForm from '@/components/forms/item-form.jsx';
 import BulkItemForm from '@/components/forms/bulk-item-form.jsx';
 import {
   LIST_PREFERENCE_KEYS,
+  WARDROBE_MORE_FILTERS,
   WARDROBE_PREFERENCES,
   sanitizeWardrobePreferences,
   wardrobeUrlOverrides,
@@ -75,7 +87,14 @@ function WardrobeList() {
       ),
     [items],
   );
-  const sanitize = useCallback((value) => sanitizeWardrobePreferences(value, styles), [styles]);
+  const brands = useMemo(() => distinctValues(items, 'brand'), [items]);
+  const materials = useMemo(() => distinctValues(items, 'material'), [items]);
+  const wear = useMemo(() => wearIndex(state.wearLog, localDate()), [state.wearLog]);
+  const [showMore, setShowMore] = useState(false);
+  const sanitize = useCallback(
+    (value) => sanitizeWardrobePreferences(value, styles, { brands, materials }),
+    [styles, brands, materials],
+  );
   const [filters, setFilters, restored] = useListPreferences({
     storageKey: scopedListPreferenceKey(LIST_PREFERENCE_KEYS.wardrobe, ownerId),
     enabled: ready,
@@ -88,9 +107,12 @@ function WardrobeList() {
   }, [restored, search, setFilters]);
   const sort = filters.sort;
   const results = useMemo(
-    () => sortItems(filterItems(items, filters), sort),
-    [items, filters, sort],
+    () => sortWardrobe(searchWardrobe(items, filters, wear), sort, wear),
+    [items, filters, sort, wear],
   );
+  const chips = wardrobeFilterChips(filters, STYLE_OPTIONS);
+  const moreCount = WARDROBE_MORE_FILTERS.filter((key) => filters[key]).length;
+  const subcategories = SUBCATEGORIES[filters.category] || {};
   const visibleIds = useMemo(() => new Set(results.map((item) => item.id)), [results]);
   const selectedIds = selected.filter((id) => visibleIds.has(id));
   const selectedSet = new Set(selectedIds);
@@ -296,7 +318,7 @@ function WardrobeList() {
             id="wardrobe-search"
             type="search"
             maxLength={200}
-            placeholder="Вещь, бренд, материал или стиль"
+            placeholder="Например: синие джинсы или белая рубашка"
             aria-label="Поиск вещей"
             value={filters.query}
             disabled={!!busy}
@@ -367,7 +389,157 @@ function WardrobeList() {
             </option>
           ))}
         </select>
+        <AppButton
+          type="button"
+          className={`btn btn-ghost wardrobe-more-toggle${showMore ? ' is-selected' : ''}`}
+          aria-expanded={showMore}
+          aria-controls="wardrobe-more-filters"
+          onClick={() => setShowMore((value) => !value)}
+        >
+          <Icon name="settings" size={16} />
+          Ещё фильтры{moreCount ? ` · ${moreCount}` : ''}
+        </AppButton>
       </div>
+      <div
+        id="wardrobe-more-filters"
+        className="wardrobe-more-filters"
+        hidden={!showMore}
+        role="group"
+        aria-label="Дополнительные фильтры"
+      >
+        <label>
+          <span>Вид вещи</span>
+          <select
+            value={filters.subcategory}
+            disabled={!!busy || !filters.category}
+            onChange={(event) => update('subcategory', event.target.value)}
+          >
+            <option value="">
+              {filters.category ? `Все: ${CATEGORIES[filters.category].toLowerCase()}` : 'Выберите категорию'}
+            </option>
+            {Object.entries(subcategories).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span>Бренд</span>
+          <select
+            value={filters.brand}
+            disabled={!!busy || !brands.length}
+            onChange={(event) => update('brand', event.target.value)}
+          >
+            <option value="">{brands.length ? 'Любой бренд' : 'Бренды не указаны'}</option>
+            {brands.map((brand) => (
+              <option key={brand} value={brand}>
+                {brand}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span>Материал</span>
+          <select
+            value={filters.material}
+            disabled={!!busy || !materials.length}
+            onChange={(event) => update('material', event.target.value)}
+          >
+            <option value="">{materials.length ? 'Любой материал' : 'Материалы не указаны'}</option>
+            {materials.map((material) => (
+              <option key={material} value={material}>
+                {material}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span>Тепло</span>
+          <select
+            value={filters.warmth}
+            disabled={!!busy}
+            onChange={(event) => update('warmth', event.target.value)}
+          >
+            <option value="">Любая</option>
+            {Object.entries(WARMTH_FILTERS).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span>Дождь</span>
+          <select
+            value={filters.rainproof}
+            disabled={!!busy}
+            onChange={(event) => update('rainproof', event.target.value)}
+          >
+            <option value="">Неважно</option>
+            {Object.entries(RAINPROOF_FILTERS).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span>Носка</span>
+          <select
+            value={filters.worn}
+            disabled={!!busy}
+            onChange={(event) => update('worn', event.target.value)}
+          >
+            <option value="">Любые</option>
+            {Object.entries(WEAR_FILTERS).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span>Фото</span>
+          <select
+            value={filters.photo}
+            disabled={!!busy}
+            onChange={(event) => update('photo', event.target.value)}
+          >
+            <option value="">С фото и без</option>
+            {Object.entries(PHOTO_FILTERS).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="wardrobe-more-check">
+          <Checkbox
+            checked={filters.favorites === 'yes'}
+            disabled={!!busy}
+            onChange={(event) => update('favorites', event.target.checked ? 'yes' : '')}
+          />
+          <span>Только любимые</span>
+        </label>
+      </div>
+      {chips.length > 0 && (
+        <div className="wardrobe-active-filters" role="group" aria-label="Применённые фильтры">
+          {chips.map((chip) => (
+            <AppButton
+              key={chip.key}
+              type="button"
+              className="community-filter-chip"
+              aria-label={`Убрать фильтр «${chip.label}»`}
+              disabled={!!busy}
+              onClick={() => update(chip.key, '')}
+            >
+              <span>{chip.label}</span>
+              <Icon name="close" size={14} />
+            </AppButton>
+          ))}
+        </div>
+      )}
       <div className="results-line">
         <span role="status">
           {quantity(results.length)}
@@ -382,10 +554,11 @@ function WardrobeList() {
             disabled={!!busy}
             onChange={(event) => update('sort', event.target.value)}
           >
-            <option value="newest">Сначала новые</option>
-            <option value="oldest">Сначала добавленные</option>
-            <option value="name">По названию</option>
-            <option value="favorites">Сначала любимые</option>
+            {Object.entries(WARDROBE_SORTS).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
           </select>
           {active && (
             <AppButton

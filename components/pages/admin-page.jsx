@@ -7,6 +7,7 @@ import { SocialGate } from '@/components/social/social-gate.jsx';
 import { SocialNotice, socialDate } from '@/components/social/social-common.jsx';
 import { AppButton } from '@/components/ui/app-button.jsx';
 import { ConfirmDialog, EmptyState, Icon, Loading, PageHeader } from '@/components/ui/ui.jsx';
+import AdminStats from '@/components/pages/admin-stats.jsx';
 
 const STAT_CARDS = [
   ['users', 'Пользователей', 'users'],
@@ -228,7 +229,8 @@ function UsersTab({ onChanged }) {
   const [draft, setDraft] = useState('');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
-  const list = useAdminList('admin.users.list', { query, filter }, 'users');
+  const [sort, setSort] = useState('default');
+  const list = useAdminList('admin.users.list', { query, filter, sort }, 'users');
   const [confirm, setConfirm] = useState(null);
   const [notice, setNotice] = useState('');
 
@@ -300,6 +302,17 @@ function UsersTab({ onChanged }) {
           </AppButton>
         ))}
       </div>
+      <label className="admin-sort">
+        <span>Порядок</span>
+        <select value={sort} onChange={(event) => setSort(event.target.value)}>
+          <option value="default">Сначала администраторы</option>
+          <option value="new">Сначала новые</option>
+          <option value="old">Сначала давние</option>
+          <option value="posts">Больше публикаций</option>
+          <option value="reports">Больше жалоб</option>
+          <option value="name">По нику: А–Я</option>
+        </select>
+      </label>
       <SocialNotice>{notice}</SocialNotice>
       <SocialNotice error onRetry={list.reload}>
         {list.error}
@@ -417,6 +430,8 @@ function AdminContent({ section }) {
         <ReportsTab onChanged={() => loadStats()} />
       ) : section === 'users' ? (
         <UsersTab onChanged={() => loadStats()} />
+      ) : section === 'stats' ? (
+        <AdminStats />
       ) : (
         <>
           <Stats stats={stats} />
@@ -475,6 +490,7 @@ const SECTIONS = {
   overview: ['Главное', 'Что происходит в сообществе сегодня.'],
   reports: ['Жалобы', 'Разберите жалобы на публикации и профили.'],
   users: ['Пользователи', 'Поиск, роли и блокировки.'],
+  stats: ['Статистика', 'Как растёт и чем живёт сообщество.'],
 };
 
 export default function AdminPage({ section = 'overview' }) {

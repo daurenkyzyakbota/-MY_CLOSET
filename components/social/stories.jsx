@@ -34,7 +34,18 @@ function storyAgo(value) {
   const minutes = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 60000));
   if (minutes < 1) return 'только что';
   if (minutes < 60) return `${minutes} мин`;
-  return `${Math.floor(minutes / 60)} ч`;
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} ч`;
+  return storyDate(value);
+}
+
+function storyDate(value) {
+  const date = new Date(value);
+  const sameYear = date.getFullYear() === new Date().getFullYear();
+  return date.toLocaleDateString('ru-RU', {
+    day: 'numeric',
+    month: 'short',
+    ...(sameYear ? {} : { year: 'numeric' }),
+  });
 }
 
 export function useStories(username) {
@@ -75,47 +86,70 @@ export function StoriesBar() {
 
   return (
     <section className="stories-bar social-surface" aria-label="Истории">
-      <div className="stories-track">
-        <div className="story-bubble is-own">
-          <button
-            type="button"
-            className={`story-ring${mine ? (stories.unseen(mine) ? '' : ' is-seen') : ' is-empty'}`}
-            aria-label={mine ? 'Открыть вашу историю' : 'Добавить историю'}
-            onClick={() => (mine ? setViewing(0) : canCreate && setCreating(true))}
-          >
-            <ProfileAvatar profile={social.profile} />
-          </button>
-          {canCreate && (
+      <div className="stories-row">
+        <div className="stories-track">
+          <div className="story-bubble is-own">
             <button
               type="button"
-              className="story-add"
-              aria-label="Добавить историю"
-              onClick={() => setCreating(true)}
+              className={`story-ring${mine ? (stories.unseen(mine) ? '' : ' is-seen') : ' is-empty'}`}
+              aria-label={mine ? 'Открыть вашу историю' : 'Добавить историю'}
+              onClick={() => (mine ? setViewing(0) : canCreate && setCreating(true))}
             >
-              <Icon name="plus" size={14} />
+              <ProfileAvatar profile={social.profile} />
             </button>
-          )}
-          <span>Ваша история</span>
-        </div>
-        {others.map((group) => (
-          <div className="story-bubble" key={group.author.id}>
-            <button
-              type="button"
-              className={`story-ring${stories.unseen(group) ? '' : ' is-seen'}`}
-              aria-label={`История @${group.author.username}${stories.unseen(group) ? ', новая' : ''}`}
-              onClick={() => setViewing(ordered.indexOf(group))}
-            >
-              <ProfileAvatar profile={group.author} />
-            </button>
-            <span>{group.author.username}</span>
+            {canCreate && (
+              <button
+                type="button"
+                className="story-add"
+                aria-label="Добавить историю"
+                onClick={() => setCreating(true)}
+              >
+                <Icon name="plus" size={14} />
+              </button>
+            )}
+            <span>Ваша история</span>
           </div>
-        ))}
-        {stories.loading && <span className="story-placeholder" aria-hidden="true" />}
-        {!stories.loading && !others.length && (
-          <p className="stories-hint">
-            Здесь появятся истории тех, на кого вы подписаны. Они исчезают через 24 часа.
-          </p>
-        )}
+          {others.map((group) => (
+            <div className="story-bubble" key={group.author.id}>
+              <button
+                type="button"
+                className={`story-ring${stories.unseen(group) ? '' : ' is-seen'}`}
+                aria-label={`История @${group.author.username}${stories.unseen(group) ? ', новая' : ''}`}
+                onClick={() => setViewing(ordered.indexOf(group))}
+              >
+                <ProfileAvatar profile={group.author} />
+              </button>
+              <span>{group.author.username}</span>
+            </div>
+          ))}
+          {stories.loading && <span className="story-placeholder" aria-hidden="true" />}
+          {!stories.loading && !others.length && (
+            <p className="stories-hint">
+              Здесь появятся истории тех, на кого вы подписаны. Через 24 часа они уходят в архив.
+            </p>
+          )}
+        </div>
+        <nav className="stories-actions" aria-label="Быстрые действия">
+          <Link
+            href="/messages"
+            className="stories-action"
+            aria-label={`Сообщения${social.counts?.messages > 0 ? `: ${social.counts.messages}` : ''}`}
+            title="Сообщения"
+          >
+            <Icon name="send" size={21} />
+            {social.counts?.messages > 0 && (
+              <span className="social-count">{social.counts.messages}</span>
+            )}
+          </Link>
+          <Link
+            href="/community?tab=archive"
+            className="stories-action"
+            aria-label="Архив историй"
+            title="Архив историй"
+          >
+            <Icon name="archive" size={21} />
+          </Link>
+        </nav>
       </div>
       {viewing !== null && ordered[viewing] && (
         <StoryViewer
@@ -170,9 +204,10 @@ export function StoryAvatar({ profile, large = false }) {
   );
 }
 
-function StoryViewer({ groups, start, seen, onSeen, onDeleted, onClose }) {
+function StoryViewer({ groups, start, startStory, seen, onSeen, onDeleted, onClose }) {
   const social = useSocial();
   const [position, setPosition] = useState(() => {
+    if (startStory !== undefined) return { group: start, story: startStory };
     const first = groups[start].stories.findIndex((story) => !seen.has(story.id));
     return { group: start, story: Math.max(0, first) };
   });
@@ -319,7 +354,7 @@ function StoryViewer({ groups, start, seen, onSeen, onDeleted, onClose }) {
       {deleting && (
         <ConfirmDialog
           title="Удалить историю?"
-          description="Её больше никто не увидит."
+          description="Её больше никто не увидит, и из архива она тоже пропадёт."
           onClose={() => setDeleting(false)}
           onConfirm={async () => {
             await social.request('stories.delete', { storyId: story.id });
@@ -418,5 +453,104 @@ function StoryComposer({ onClose, onCreated }) {
         </div>
       </form>
     </Modal>
+  );
+}
+
+/** Your own stories, kept after the 24 hours as in Instagram. Only you see this archive. */
+export function StoryArchive() {
+  const social = useSocial();
+  const archive = useSocialCollection('stories.archive', {}, 'stories', {
+    enabled: !!social.profile,
+  });
+  const [viewing, setViewing] = useState(null);
+  const noop = useCallback(() => {}, []);
+  const stories = archive.data?.stories || [];
+  const author = archive.data?.author || social.profile;
+
+  // Group by month, newest first, like the archive grid in Instagram.
+  const months = [];
+  for (const [index, story] of stories.entries()) {
+    const date = new Date(story.createdAt);
+    const month = date.toLocaleDateString('ru-RU', { month: 'long' });
+    const label = `${month.charAt(0).toUpperCase()}${month.slice(1)} ${date.getFullYear()}`;
+    const last = months.at(-1);
+    if (last?.label === label) last.items.push([story, index]);
+    else months.push({ label, items: [[story, index]] });
+  }
+
+  return (
+    <section className="story-archive" aria-labelledby="story-archive-title">
+      <div className="story-archive-head">
+        <Link href="/community" className="btn btn-secondary">
+          <Icon name="chevron-left" />К ленте
+        </Link>
+        <div>
+          <h2 id="story-archive-title">Архив историй</h2>
+          <p>
+            <Icon name="lock" size={14} /> Видите только вы. Истории попадают сюда сразу и
+            остаются после 24 часов.
+          </p>
+        </div>
+      </div>
+      {!social.profile ? (
+        <SocialNotice>Войдите и создайте профиль, чтобы вести архив историй.</SocialNotice>
+      ) : (
+        <>
+          <SocialNotice error onRetry={archive.reload}>
+            {archive.error}
+          </SocialNotice>
+          {archive.loading && !stories.length && (
+            <p className="social-loading" role="status">
+              Открываем архив…
+            </p>
+          )}
+          {!archive.loading && !archive.error && !stories.length && (
+            <div className="story-archive-empty">
+              <Icon name="archive" size={34} />
+              <strong>Архив пока пуст</strong>
+              <span>Добавьте историю в ленте сообщества — после 24 часов она останется здесь.</span>
+              <Link href="/community" className="btn btn-primary">
+                <Icon name="plus" /> Добавить историю
+              </Link>
+            </div>
+          )}
+          {months.map((month) => (
+            <div className="story-archive-month" key={month.label}>
+              <h3>{month.label}</h3>
+              <ul className="story-archive-grid">
+                {month.items.map(([story, index]) => (
+                  <li key={story.id}>
+                    <button
+                      type="button"
+                      className="story-archive-tile"
+                      onClick={() => setViewing(index)}
+                      aria-label={`История от ${storyDate(story.createdAt)}${story.live ? ', ещё видна подписчикам' : ''}`}
+                    >
+                      <img src={story.photo} alt="" loading="lazy" />
+                      <span className="story-archive-date">
+                        <strong>{new Date(story.createdAt).getDate()}</strong>
+                        {new Date(story.createdAt).toLocaleDateString('ru-RU', { month: 'short' })}
+                      </span>
+                      {story.live && <span className="story-archive-live">24 ч</span>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </>
+      )}
+      {viewing !== null && stories[viewing] && author && (
+        <StoryViewer
+          groups={[{ author, stories }]}
+          start={0}
+          startStory={viewing}
+          seen={new Set()}
+          onSeen={noop}
+          onDeleted={archive.reload}
+          onClose={() => setViewing(null)}
+        />
+      )}
+    </section>
   );
 }

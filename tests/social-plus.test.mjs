@@ -579,6 +579,48 @@ test('stories: only followers and friends see them, they last 24 hours and need 
   );
 });
 
+test('stories archive: old stories are kept for the owner, who alone can open them', async () => {
+  const db = database((sql, values) => {
+    if (sql.includes('FROM public.mycloset_stories st WHERE st.user_id=$1'))
+      return {
+        rows: [
+          { id: 'new', caption: '', created_at: '2026-12-03T09:00:00.000000Z', live: true },
+          { id: 'old', caption: 'Осень', created_at: '2026-11-01T09:00:00.000000Z', live: false },
+        ],
+      };
+    return profiles()(sql, values);
+  });
+  const service = createSocialService({ pool: db.pool });
+  const archive = await service.execute('stories.archive', {}, viewer);
+  assert.deepEqual(
+    archive.stories.map(({ id, live }) => [id, live]),
+    [
+      ['new', true],
+      ['old', false],
+    ],
+  );
+  assert.equal(archive.stories[1].photo, '/api/social/media?type=story&id=old');
+  const query = db.calls.find(({ sql }) => sql.includes('st.user_id=$1')).values;
+  assert.deepEqual(query, [viewer.id]);
+  await assert.rejects(service.execute('stories.archive', {}, null), (error) => error.status === 401);
+
+  await service.execute('stories.create', { photo: PNG, caption: '' }, viewer);
+  const cleanup = db.calls.find(({ sql }) => sql.startsWith('DELETE FROM public.mycloset_stories'));
+  assert.doesNotMatch(cleanup.sql, /interval '24 hours'/);
+  assert.match(cleanup.sql, /OFFSET 299/);
+
+  const media = database((sql) => {
+    if (sql.startsWith('SELECT st.photo')) {
+      assert.match(sql, /st\.user_id=\$1 OR/);
+      return { rows: [{ photo: PNG }] };
+    }
+  });
+  assert.equal(
+    (await createSocialService({ pool: media.pool }).execute('media.get', { type: 'story', id: 'old' }, viewer)).photo,
+    PNG,
+  );
+});
+
 test('#теги из описания добавляются к тегам публикации, без повторов и не больше десяти', () => {
   assert.deepEqual(hashtags('Осень #осень #Уютно, #a #офис_стиль mail#x &#38;'), [
     'осень',

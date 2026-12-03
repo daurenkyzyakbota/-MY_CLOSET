@@ -436,3 +436,16 @@ test('a service 503 keeps an honest message after the SDK normalizes it as an un
     'Это действие пока недоступно в сервисе аккаунтов.',
   );
 });
+
+test('a signed-in device joins the account wardrobe without asking the user', async () => {
+  const { planAutoConnect } = await import('../lib/cloud/cloud-sync-client.js');
+  const empty = { version: 5, items: [], outfits: [] };
+  const filled = { version: 5, items: [{ id: 'a', name: 'Платье' }], outfits: [] };
+  assert.equal(planAutoConnect(empty, 'h1', null), 'wait');
+  assert.equal(planAutoConnect(filled, 'h1', { revision: 0, hash: '', snapshot: null }), 'upload');
+  assert.equal(planAutoConnect(empty, 'h1', { revision: 3, hash: 'h2', snapshot: filled }), 'download');
+  assert.equal(planAutoConnect(filled, 'h2', { revision: 3, hash: 'h2', snapshot: filled }), 'acknowledge');
+  assert.equal(planAutoConnect(filled, 'h1', { revision: 3, hash: 'h2', snapshot: empty }), 'upload');
+  assert.equal(planAutoConnect(filled, 'h1', { revision: 3, hash: 'h2', snapshot: { ...filled, items: [{ id: 'b' }] } }), 'merge');
+  assert.equal(planAutoConnect(filled, 'h1', { revision: 3, hash: 'h2', snapshot: { ...filled, items: [{ id: 'b' }] } }, 'local'), 'upload');
+});

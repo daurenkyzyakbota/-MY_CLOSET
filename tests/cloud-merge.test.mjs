@@ -200,3 +200,33 @@ test('real v5 lifecycle choices pass model validation with full photos and no ac
     assert.equal(record.photo, 'data:image/png;base64,AQ==');
   }
 });
+
+test('automatic merge keeps records from both copies and settles collisions without a dialog', async () => {
+  const { autoMergeWardrobes } = await import('../lib/cloud/cloud-merge.js');
+  const local = state();
+  const cloud = state();
+  local.items = [{ id: 'shared', name: 'Платье с ПК' }, { id: 'only-local', name: 'Шарф' }];
+  cloud.items = [{ id: 'shared', name: 'Платье с телефона' }, { id: 'only-cloud', name: 'Пальто' }];
+  local.profile.city = 'Алматы';
+  cloud.profile.city = 'Астана';
+  const preferCloud = autoMergeWardrobes(null, local, cloud, 'cloud').snapshot;
+  assert.deepEqual(preferCloud.items.map((item) => item.id).sort(), ['only-cloud', 'only-local', 'shared']);
+  assert.equal(preferCloud.items.find((item) => item.id === 'shared').name, 'Платье с телефона');
+  assert.equal(preferCloud.profile.city, 'Астана');
+  const preferLocal = autoMergeWardrobes({}, local, cloud, 'local').snapshot;
+  assert.equal(preferLocal.items.find((item) => item.id === 'shared').name, 'Платье с ПК');
+  assert.equal(preferLocal.profile.city, 'Алматы');
+});
+
+test('automatic merge with a common base keeps one-sided edits from both devices', async () => {
+  const { autoMergeWardrobes } = await import('../lib/cloud/cloud-merge.js');
+  const base = state();
+  base.items = [{ id: 'a', name: 'Юбка', favorite: false }];
+  const [local, cloud] = variants(base);
+  local.items[0].favorite = true;
+  cloud.items.push({ id: 'b', name: 'Блузка' });
+  const merged = autoMergeWardrobes(base, local, cloud, 'local');
+  assert.equal(merged.unresolved, 0);
+  assert.equal(merged.snapshot.items.find((item) => item.id === 'a').favorite, true);
+  assert.ok(merged.snapshot.items.some((item) => item.id === 'b'));
+});

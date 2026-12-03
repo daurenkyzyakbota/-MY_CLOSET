@@ -5,7 +5,7 @@ import { useCloset } from '@/components/providers/closet-provider.jsx';
 import { refreshCurrentConflict, switchOwnerAfterSync } from '@/lib/cloud/cloud-job-guards.js';
 import { createCloudConfigurationReader } from '@/lib/cloud/cloud-configuration.js';
 import { createCloudBaseStorage } from '@/lib/cloud/cloud-merge-base.js';
-import { assertMergePreviewCurrent, mergeWardrobes } from '@/lib/cloud/cloud-merge.js';
+import { assertMergePreviewCurrent, autoMergeWardrobes, mergeWardrobes } from '@/lib/cloud/cloud-merge.js';
 import { validateState } from '@/lib/data/model.js';
 import {
   CLOUD_CONNECTION_PREFIX,
@@ -16,6 +16,7 @@ import {
   uploadCloudWardrobe,
   hashSnapshot,
   planCloudSync,
+  planAutoConnect,
   readCloudConnection,
   writeCloudConnection,
   authErrorMessage,
@@ -99,6 +100,9 @@ export function CloudSyncProvider({ children }) {
   const baseStorage = useRef(null);
   if (!baseStorage.current) baseStorage.current = createCloudBaseStorage();
   const statusRef = useRef('disconnected');
+  // 'auto' joins the account wardrobe by itself, 'local' adopts this device's copy
+  // once (after a backup import), 'paused' waits while a page replaces local data.
+  const autoRef = useRef('auto');
   const [configured, setConfigured] = useState(null);
   const [photoStorageReady, setPhotoStorageReady] = useState(false);
   const [configError, setConfigError] = useState('');
@@ -420,6 +424,54 @@ export function CloudSyncProvider({ children }) {
     [runJob, fetchRemote, applyRemote, commitConnection],
   );
 
+  const saveMerged = useCallback(async (context, local, localHash, current, base, prefer) => {
+    let snapshot;
+    try {
+      snapshot = validateState(autoMergeWardrobes(base, local, current.snapshot, prefer).snapshot);
+    } catch {
+      // Extremely rare: the automatic merge produced an invalid wardrobe. Keep both
+      // copies untouched and show the manual comparison instead of losing anything.
+      changeStatus('conflict', 'Не удалось автоматически объединить изменения. Выберите нужные варианты.');
+      return null;
+    }
+    context.assertCurrent();
+    const saved = await uploadCloudWardrobe(snapshot, current.revision, context.options);
+    context.assertCurrent();
+    await applyRemote(saved, localHash, context);
+    await commitConnection(saved, context);
+    return saved;
+  }, [applyRemote, commitConnection, changeStatus]);
+
+  const autoConnect = useCallback(() => {
+    if (
+      connectionRef.current ||
+      flight.current ||
+      autoRef.current === 'paused' ||
+      statusRef.current === 'conflict'
+    )
+      return Promise.resolve(null);
+    const mode = autoRef.current;
+    return runJob(async (context) => {
+      const local = latest.current.closet.state;
+      const localHash = await hashSnapshot(local);
+      context.assertCurrent();
+      const current = await fetchRemote(context);
+      const plan = planAutoConnect(local, localHash, current, mode);
+      let result = current;
+      if (plan === 'upload') {
+        result = await uploadCloudWardrobe(local, current.revision, context.options);
+        context.assertCurrent();
+        await commitConnection(result, context);
+      } else if (plan === 'download') {
+        await applyRemote(current, localHash, context);
+        await commitConnection(current, context);
+      } else if (plan === 'acknowledge') await commitConnection(current, context, local);
+      else if (plan === 'merge') result = await saveMerged(context, local, localHash, current, null, 'cloud');
+      if (connectionRef.current && autoRef.current === mode) autoRef.current = 'auto';
+      return result;
+    });
+  }, [runJob, fetchRemote, applyRemote, commitConnection, saveMerged]);
+
   const syncNow = useCallback(() => {
     if (!connectionRef.current || flight.current || statusRef.current === 'conflict')
       return Promise.resolve(null);
@@ -430,11 +482,22 @@ export function CloudSyncProvider({ children }) {
       context.assertCurrent();
       const current = await fetchRemote(context, { knownRevision: base.revision });
       const action = planCloudSync(base, current, localHash);
-      if (action === 'conflict') {
-        changeStatus(
-          'conflict',
-          'Гардероб изменился и здесь, и на другом устройстве. Проверьте объединение изменений перед сохранением.',
-        );
+      if (action === 'conflict' && current.snapshot === null) {
+        // The account copy disappeared (for example after a database restore): this
+        // device still has the wardrobe, so store it again.
+        const saved = await uploadCloudWardrobe(snapshot, current.revision, context.options);
+        context.assertCurrent();
+        await commitConnection(saved, context);
+      } else if (action === 'conflict') {
+        let base = mergeBaseRef.current;
+        if (!base || base.userId !== context.id || base.revision !== connectionRef.current?.revision) {
+          try { base = await baseStorage.current.read(context.id); } catch { base = null; }
+        }
+        context.assertCurrent();
+        const validBase = !!base && base.userId === context.id &&
+          base.revision === connectionRef.current?.revision && base.hash === connectionRef.current?.lastHash;
+        const full = current.snapshot ? current : await fetchRemote(context);
+        await saveMerged(context, snapshot, localHash, full, validBase ? base.snapshot : null, 'local');
       } else if (action === 'download') {
         await applyRemote(current, localHash, context);
         await commitConnection(current, context);
@@ -446,7 +509,7 @@ export function CloudSyncProvider({ children }) {
       else changeStatus('ready');
       return current;
     });
-  }, [runJob, fetchRemote, applyRemote, commitConnection, changeStatus]);
+  }, [runJob, fetchRemote, applyRemote, commitConnection, changeStatus, saveMerged]);
 
   const prepareConflict = useCallback(() => runJob(async (context) => {
     const acknowledged = connectionRef.current;
@@ -537,12 +600,9 @@ export function CloudSyncProvider({ children }) {
     connectionRef.current = restored;
     setConnection(restored);
     if (restored) changeStatus('ready');
+    autoRef.current = 'auto';
     if (userId && !requiresHttps)
-      void refreshRemote()
-        .then(() => {
-          if (connectionRef.current) void syncNow().catch(() => {});
-        })
-        .catch(() => {});
+      void (restored ? syncNow() : autoConnect()).catch(() => {});
   }, [
     userId,
     authSession.isPending,
@@ -556,7 +616,7 @@ export function CloudSyncProvider({ children }) {
     forget,
     showRemote,
     changeStatus,
-    refreshRemote,
+    autoConnect,
     syncNow,
   ]);
 
@@ -592,8 +652,8 @@ export function CloudSyncProvider({ children }) {
       ) {
         const expectedOwner = latest.current.userId;
         void refetchSession().then((data) => {
-          if (data?.user?.id === expectedOwner && connectionRef.current)
-            void syncNow().catch(() => {});
+          if (data?.user?.id !== expectedOwner || !expectedOwner) return;
+          void (connectionRef.current ? syncNow() : autoConnect()).catch(() => {});
         });
       }
     };
@@ -603,9 +663,7 @@ export function CloudSyncProvider({ children }) {
         event.newValue !== latest.current.userId &&
         connectionRef.current
       )
-        stop(
-          'В другой вкладке изменилось подключение к аккаунту. Подключите синхронизацию здесь заново.',
-        );
+        stop();
     };
     const timer = setInterval(synchronize, 30000);
     document.addEventListener('visibilitychange', synchronize);
@@ -619,7 +677,7 @@ export function CloudSyncProvider({ children }) {
       window.removeEventListener('focus', synchronize);
       window.removeEventListener('storage', storageChanged);
     };
-  }, [syncNow, stop, refetchSession]);
+  }, [syncNow, autoConnect, stop, refetchSession]);
 
   function auth() {
     requireSecureOrigin();
@@ -680,7 +738,7 @@ export function CloudSyncProvider({ children }) {
     : 'local';
   const saveMessage = {
     local: closet.storageMode === 'memory' ? 'Сохранено до закрытия страницы' : 'Сохранено на устройстве',
-    disconnected: 'Включить сохранение',
+    disconnected: 'Открываем гардероб аккаунта…',
     saving: 'Сохраняем…',
     saved: 'Сохранено в аккаунте',
     offline: 'Без сети · на устройстве',
@@ -727,8 +785,17 @@ export function CloudSyncProvider({ children }) {
         connectLocal,
         connectCloud,
         syncNow,
-        disconnect: () =>
-          stop('Синхронизация отключена. Локальный и облачный гардеробы сохранены отдельно.'),
+        // Pauses saving while a page replaces the local wardrobe (backup import,
+        // reset, account removal). resume() turns automatic saving back on.
+        disconnect: () => {
+          autoRef.current = 'paused';
+          return stop();
+        },
+        resume: (mode = 'auto') => {
+          autoRef.current = mode === 'local' ? 'local' : 'auto';
+          if (!connectionRef.current && latest.current.userId)
+            setTimeout(() => void autoConnect().catch(() => {}), 0);
+        },
       }}
     >
       {children}

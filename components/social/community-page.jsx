@@ -5,7 +5,7 @@ import { Suspense, useEffect, useId, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useSocial } from '@/components/providers/social-provider.jsx';
 import { AppButton } from '@/components/ui/app-button.jsx';
-import { EmptyState, Field, Icon, ItemArt, Loading } from '@/components/ui/ui.jsx';
+import { EmptyState, Field, Icon, Loading } from '@/components/ui/ui.jsx';
 import { OCCASIONS, STYLE_OPTIONS } from '@/lib/styling/stylist.js';
 import PostCard from './post-card.jsx';
 import ProfileEditor from './profile-editor.jsx';
@@ -16,7 +16,7 @@ import {
   SocialNotice,
   useSocialCollection,
 } from './social-common.jsx';
-import { StoriesBar } from './stories.jsx';
+import { StoriesBar, StoryArchive } from './stories.jsx';
 
 const tabs = [
   ['feed', 'Лента', 'outfits'],
@@ -754,77 +754,6 @@ function PostDetail({ postId }) {
   );
 }
 
-function CommunityHeader({ social, postId, canPublish }) {
-  return (
-    <header className={`community-hero${postId ? ' community-hero-detail' : ''}`}>
-      <div className="community-hero-copy">
-        <h1>{postId ? 'Образ сообщества' : 'Сообщество'}</h1>
-        {!postId && <p>Находите образы и людей, чей стиль вам близок.</p>}
-        <div className="community-hero-actions">
-          {canPublish && (
-            <Link href="/outfits" className="btn btn-primary">
-              <Icon name="plus" size={18} />
-              Опубликовать образ
-            </Link>
-          )}
-          <div className="community-shortcuts">
-            <Link
-              href="/messages"
-              aria-label={`Сообщения${social.counts?.messages > 0 ? `: ${social.counts.messages}` : ''}`}
-            >
-              <Icon name="message" size={18} />
-              <span>Сообщения</span>
-              {social.counts?.messages > 0 && (
-                <span className="social-count">{social.counts.messages}</span>
-              )}
-            </Link>
-            <Link
-              href="/notifications"
-              aria-label={`Уведомления${social.counts?.notifications > 0 ? `: ${social.counts.notifications}` : ''}`}
-            >
-              <Icon name="bell" size={18} />
-              <span>Уведомления</span>
-              {social.counts?.notifications > 0 && (
-                <span className="social-count">{social.counts.notifications}</span>
-              )}
-            </Link>
-          </div>
-        </div>
-      </div>
-      {!postId && (
-        <div className="community-hero-art community-hero-collage" aria-hidden="true">
-          {HERO_LOOKS.map((look) => (
-            <div className="community-collage-card" key={look.label}>
-              <div className="community-collage-art">
-                <ItemArt item={look.item} />
-              </div>
-              <span>
-                <strong>{look.label}</strong>
-                <small>{look.note}</small>
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
-    </header>
-  );
-}
-
-// Decorative examples for the header; they are not real posts.
-const HERO_LOOKS = [
-  {
-    label: 'Осенний слой',
-    note: 'Тренч и спокойные цвета',
-    item: { category: 'outerwear', colors: ['beige'] },
-  },
-  {
-    label: 'На учёбу',
-    note: 'Джинсы и белый верх',
-    item: { category: 'bottom', colors: ['blue'] },
-  },
-  { label: 'Вечер', note: 'Платье и одна деталь', item: { category: 'dress', colors: ['pink'] } },
-];
-
 function CommunityContent() {
   const params = useSearchParams();
   const router = useRouter();
@@ -832,7 +761,11 @@ function CommunityContent() {
   const scope = ['following', 'friends'].includes(params.get('scope'))
     ? params.get('scope')
     : 'public';
-  const tab = tabs.some(([key]) => key === params.get('tab')) ? params.get('tab') : 'feed';
+  // «archive» is not in the menu: it opens from the stories row and from your profile.
+  const tab =
+    tabs.some(([key]) => key === params.get('tab')) || params.get('tab') === 'archive'
+      ? params.get('tab')
+      : 'feed';
   const postId = params.get('post');
   const cloudUnavailable = social.ready && social.configured === false;
 
@@ -847,11 +780,9 @@ function CommunityContent() {
 
   return (
     <div className="community-experience">
-      <CommunityHeader
-        social={social}
-        postId={postId}
-        canPublish={!postId && social.ready && !cloudUnavailable}
-      />
+      <h1 className="sr-only">{postId ? 'Образ сообщества' : 'Сообщество'}</h1>
+      {/* As in Instagram: stories are the first thing on the community page. */}
+      {!postId && tab !== 'archive' && social.ready && !cloudUnavailable && <StoriesBar />}
       <SocialNotice error onRetry={social.refresh}>
         {social.error}
       </SocialNotice>
@@ -867,7 +798,7 @@ function CommunityContent() {
         </p>
       ) : (
         <>
-          {!postId && (
+          {!postId && tab !== 'archive' && (
             <nav className="social-tabs community-nav" aria-label="Разделы сообщества">
               {tabs.map(([key, label, icon]) => (
                 <Link
@@ -896,7 +827,6 @@ function CommunityContent() {
               ) : tab === 'feed' ? (
                 <div className="community-feed-layout">
                   <div className="community-feed-main">
-                    <StoriesBar />
                     <FeedExplorer scope={scope} onScopeChange={setScope} />
                   </div>
                   <div className="community-feed-side">
@@ -908,6 +838,8 @@ function CommunityContent() {
                 <PeoplePanel />
               ) : tab === 'friends' ? (
                 <FriendsPanel />
+              ) : tab === 'archive' ? (
+                <StoryArchive />
               ) : tab === 'saved' ? (
                 <FeedExplorer scope="saved" />
               ) : (

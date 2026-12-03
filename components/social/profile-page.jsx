@@ -117,6 +117,11 @@ export function ProfileHeader({ profile, onEdit, onChanged, pageHeading = false 
           <Icon name="share" /> Поделиться
         </AppButton>
         {self && (
+          <Link className="btn btn-secondary" href="/community?tab=archive">
+            <Icon name="archive" /> Архив историй
+          </Link>
+        )}
+        {self && (
           <Link className="btn btn-ghost" href="/account">
             <Icon name="settings" /> Аккаунт
           </Link>

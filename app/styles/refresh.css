@@ -932,7 +932,7 @@
 }
 .story-viewer {
   position: fixed;
-  z-index: 1200;
+  z-index: 1400;
   inset: 0;
   display: grid;
   place-items: center;
@@ -1105,6 +1105,166 @@
   width: 100%;
   max-height: 360px;
   object-fit: contain;
+}
+
+/* Stories row at the very top of the community page, with quick actions on the right. */
+.stories-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.stories-row .stories-track {
+  flex: 1;
+  min-width: 0;
+}
+.stories-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+  align-self: flex-start;
+}
+.stories-action {
+  position: relative;
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--ink);
+  text-decoration: none;
+}
+.stories-action:hover {
+  background: var(--rose-soft);
+  color: var(--rose-deep);
+}
+.stories-action .social-count {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+}
+
+/* Story archive: a grid of your own past stories, grouped by month. */
+.story-archive {
+  display: grid;
+  gap: 18px;
+}
+.story-archive-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+.story-archive-head h2 {
+  margin: 0;
+  font-size: 22px;
+}
+.story-archive-head p {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.story-archive-month h3 {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.story-archive-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.story-archive-tile {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: #1d1519;
+  cursor: pointer;
+}
+.story-archive-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.2s ease;
+}
+.story-archive-tile:hover img {
+  transform: scale(1.03);
+}
+.story-archive-date {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: grid;
+  min-width: 40px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 0.92);
+  color: #1d1519;
+  font-size: 10px;
+  line-height: 1.1;
+  text-align: center;
+}
+.story-archive-date strong {
+  font-size: 16px;
+}
+.story-archive-live {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f2b46b, #e0587a);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+}
+.story-archive-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 40px 16px;
+  border: 1px dashed var(--line);
+  border-radius: 18px;
+  color: var(--muted);
+  text-align: center;
+}
+.story-archive-empty strong {
+  color: var(--ink);
+  font-size: 17px;
+}
+@media (max-width: 760px) {
+  .story-archive-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+  }
+  .story-archive-tile {
+    border-radius: 6px;
+  }
+  .stories-row {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .stories-actions {
+    align-self: flex-end;
+  }
+  .stories-action {
+    width: 36px;
+    height: 36px;
+  }
 }
 
 /* Profile: all outfits or only «А или Б» polls. */

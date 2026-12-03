@@ -4,23 +4,14 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useCloset } from '@/components/providers/closet-provider.jsx';
 import { useCloudSync } from '@/components/providers/cloud-sync-provider.jsx';
-import { accountCloudSetup, wardrobeSummary } from '@/lib/cloud/cloud-sync-client.js';
 import { AppButton } from '@/components/ui/app-button.jsx';
-import { Field, Icon, Loading, Modal, PageHeader } from '@/components/ui/ui.jsx';
+import { Field, Icon, Loading, PageHeader } from '@/components/ui/ui.jsx';
 import AccountSocialPanel from '@/components/social/account-social-panel.jsx';
 import AccountDetails from '@/components/account/account-details.jsx';
 import CloudConflictResolver from '@/components/account/cloud-conflict-resolver.jsx';
 import AccountSessions from '@/components/account/account-sessions.jsx';
 import CloudPhotoStorage from '@/components/account/cloud-photo-storage.jsx';
 
-const statuses = {
-  disconnected: 'Синхронизация отключена',
-  ready: 'Гардероб синхронизирован',
-  syncing: 'Синхронизируем…',
-  offline: 'Нет подключения к интернету',
-  conflict: 'Нужно объединить изменения',
-  error: 'Не удалось синхронизировать',
-};
 const titles = {
   signin: 'С возвращением',
   signup: 'Создайте свой аккаунт',
@@ -43,8 +34,6 @@ export default function AccountPage() {
   const [working, setWorking] = useState(false);
   const [formError, setFormError] = useState('');
   const [success, setSuccess] = useState('');
-  const [confirmation, setConfirmation] = useState(null);
-  const [confirmError, setConfirmError] = useState('');
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -62,8 +51,6 @@ export default function AccountPage() {
     setShowPassword(false);
   }, [mode]);
   useEffect(() => {
-    setConfirmation(null);
-    setConfirmError('');
     setPassword('');
     setRepeatPassword('');
   }, [cloud.user?.id]);
@@ -115,7 +102,7 @@ export default function AccountPage() {
         if (result.needsVerification) {
           setMode('verify');
           setSuccess('Аккаунт создан. Для подтверждения почты запросите код кнопкой ниже.');
-        } else setSuccess('Аккаунт создан. Выберите, как подключить гардероб.');
+        } else setSuccess('Аккаунт создан. Гардероб будет сохраняться в нём автоматически.');
       } else if (mode === 'forgot') {
         await cloud.requestPasswordReset(email.trim());
         setSuccess(
@@ -143,55 +130,8 @@ export default function AccountPage() {
     });
   }
 
-  function confirm(kind) {
-    if (!cloud.remote || busy) return;
-    setConfirmError('');
-    setConfirmation({
-      kind,
-      userId: cloud.user?.id,
-      snapshot: closet.state,
-      revision: cloud.remote.revision,
-      local: wardrobeSummary(closet.state),
-      remote: wardrobeSummary(cloud.remote.snapshot),
-    });
-  }
-  async function chooseCopy() {
-    if (busy || !confirmation) return;
-    setWorking(true);
-    setConfirmError('');
-    try {
-      if (confirmation.kind === 'local')
-        await cloud.connectLocal(confirmation.revision, confirmation);
-      else await cloud.connectCloud(confirmation.revision, confirmation);
-      setConfirmation(null);
-    } catch (cause) {
-      if (cause.name !== 'AbortError')
-        setConfirmError(cause.message || 'Не удалось подключить гардероб.');
-    } finally {
-      setWorking(false);
-    }
-  }
-
-  async function connectAccount(kind) {
-    if (busy || !cloud.remote) return;
-    const setup = accountCloudSetup(closet.state, cloud.remote);
-    if ((kind === 'cloud' && setup !== 'open') || (kind === 'local' && setup !== 'create')) {
-      confirm(kind);
-      return;
-    }
-    const choice = {
-      userId: cloud.user?.id,
-      snapshot: closet.state,
-      revision: cloud.remote.revision,
-    };
-    await action(() => kind === 'cloud'
-      ? cloud.connectCloud(choice.revision, choice)
-      : cloud.connectLocal(choice.revision, choice));
-  }
-
   if (!closet.ready || cloud.configured === null || cloud.sessionLoading) return <Loading />;
   const signedIn = cloud.user && !cloud.requiresHttps && !['verify', 'reset'].includes(mode);
-  const setup = accountCloudSetup(closet.state, cloud.remote);
 
   return (
     <section className="account-page">
@@ -245,243 +185,85 @@ export default function AccountPage() {
         </div>
       ) : signedIn ? (
         <>
+          <section className="settings-card account-summary" aria-label="Ваш аккаунт">
+            <div className="account-identity">
+              <span className="account-avatar">
+                <Icon name="user" size={26} />
+              </span>
+              <div>
+                <h2>{cloud.user.name || 'Мой аккаунт'}</h2>
+                <p className="account-email">{cloud.user.email}</p>
+              </div>
+            </div>
+            <div className="account-summary-side">
+              <span
+                className={`account-save-pill is-${cloud.saveStatus}`}
+                role="status"
+                aria-live="polite"
+                data-cloud-status={cloud.status}
+                data-save-status={cloud.saveStatus}
+                title="Вещи, фотографии, образы и настройки хранятся в аккаунте и открываются на любом устройстве после входа."
+              >
+                <Icon
+                  name={
+                    cloud.saveStatus === 'saved'
+                      ? 'check'
+                      : ['conflict', 'error'].includes(cloud.saveStatus)
+                        ? 'warning'
+                        : 'cloud'
+                  }
+                  size={16}
+                />
+                {cloud.saveMessage}
+              </span>
+              <AppButton
+                className="btn btn-secondary"
+                disabled={busy}
+                onClick={() => action(cloud.signOut)}
+              >
+                Выйти
+              </AppButton>
+            </div>
+            {cloud.user.emailVerified === false && (
+              <p className="footnote account-summary-note">
+                Почта ещё не подтверждена.{' '}
+                <AppButton
+                  className="btn btn-ghost"
+                  disabled={busy}
+                  onClick={() => {
+                    setEmail(cloud.user.email);
+                    switchMode('verify');
+                  }}
+                >
+                  Подтвердить почту
+                </AppButton>
+              </p>
+            )}
+            {cloud.error && cloud.status === 'error' && (
+              <p className="notice notice-error account-summary-note" role="alert">
+                {cloud.error} Мы повторим сохранение автоматически.
+              </p>
+            )}
+            {cloud.status === 'conflict' && (
+              <div className="account-summary-note" id="cloud-sync">
+                <CloudConflictResolver />
+              </div>
+            )}
+          </section>
           <AccountDetails />
+          <AccountSocialPanel />
           <AccountSessions />
           <CloudPhotoStorage />
-          <AccountSocialPanel />
-          <div className="row g-4 account-layout">
-            <div className="col-12 col-xl-5">
-              <section className="settings-card account-card">
-                <div className="account-identity">
-                  <span className="account-avatar">
-                    <Icon name="user" size={26} />
-                  </span>
-                  <div>
-                    <p className="eyebrow">ВАШ АККАУНТ</p>
-                    <h2>{cloud.user.name || 'Мой аккаунт'}</h2>
-                    <p className="account-email">{cloud.user.email}</p>
-                  </div>
-                </div>
-                <div
-                  className={`account-sync-status is-${cloud.status}`}
-                  role="status"
-                  aria-live="polite"
-                  data-cloud-status={cloud.status}
-                  data-save-status={cloud.saveStatus}
-                >
-                  <Icon
-                    name={
-                      cloud.saveStatus === 'saved'
-                        ? 'check'
-                        : cloud.status === 'conflict'
-                          ? 'warning'
-                          : 'cloud'
-                    }
-                  />
-                  <span>{cloud.saveMessage || statuses[cloud.status] || statuses.disconnected}</span>
-                </div>
-                {cloud.connected ? (
-                  <p className="footnote">
-                    Вещи, фотографии и настройки гардероба сохраняются в аккаунте автоматически.
-                    Войдите с той же почтой на другом устройстве и нажмите «Открыть мой гардероб».
-                  </p>
-                ) : (
-                  <p>
-                    Включите сохранение ниже, чтобы ваши вещи и фотографии открывались с этой
-                    почтой на другом компьютере или телефоне.
-                  </p>
-                )}
-                {cloud.remote?.updatedAt && (
-                  <p className="footnote">
-                    Последнее сохранение: {new Date(cloud.remote.updatedAt).toLocaleString('ru-RU')}
-                  </p>
-                )}
-                {cloud.error && (
-                  <p
-                    className={`notice ${cloud.status === 'conflict' ? '' : 'notice-error'}`}
-                    role="alert"
-                  >
-                    {cloud.error}
-                  </p>
-                )}
-                {!cloud.remembered && cloud.connected && (
-                  <p className="footnote">
-                    Браузер не запомнил разрешение синхронизации. После обновления страницы
-                    потребуется подключить её снова.
-                  </p>
-                )}
-                {cloud.user.emailVerified === false && (
-                  <p className="footnote">
-                    Почта ещё не подтверждена.{' '}
-                    <AppButton
-                      className="btn btn-ghost"
-                      disabled={busy}
-                      onClick={() => {
-                        setEmail(cloud.user.email);
-                        switchMode('verify');
-                      }}
-                    >
-                      Подтвердить почту
-                    </AppButton>
-                  </p>
-                )}
-                <div className="account-actions">
-                  {cloud.connected && (
-                    <AppButton
-                      className="btn btn-primary"
-                      disabled={busy || !cloud.online || cloud.status === 'conflict'}
-                      onClick={() => action(cloud.syncNow)}
-                    >
-                      <Icon name="refresh" />
-                      {cloud.busy ? 'Синхронизируем…' : 'Синхронизировать сейчас'}
-                    </AppButton>
-                  )}
-                  <AppButton
-                    className="btn btn-secondary"
-                    disabled={busy || !cloud.online}
-                    onClick={() => action(cloud.refreshRemote)}
-                  >
-                    <Icon name="refresh" />
-                    Обновить данные аккаунта
-                  </AppButton>
-                  {cloud.connected && (
-                    <AppButton className="btn btn-ghost" disabled={busy} onClick={cloud.disconnect}>
-                      Отключить синхронизацию
-                    </AppButton>
-                  )}
-                  <AppButton
-                    className="btn btn-ghost"
-                    disabled={busy}
-                    onClick={() => action(cloud.signOut)}
-                  >
-                    Выйти из аккаунта
-                  </AppButton>
-                </div>
-                <p className="footnote">
-                  Выход и отключение синхронизации сохраняют гардероб на устройстве. На общем
-                  компьютере используйте отдельный профиль браузера.
-                </p>
-              </section>
-            </div>
-            <div className="col-12 col-xl-7">
-              <section className="settings-card account-card" id="cloud-sync">
-                <div className="section-heading">
-                  <h2>
-                    {cloud.status === 'conflict'
-                      ? 'Проверить изменения гардероба'
-                      : cloud.connected
-                        ? 'Сохранение в аккаунте включено'
-                        : 'Гардероб на всех устройствах'}
-                  </h2>
-                </div>
-                {cloud.status === 'conflict' && (
-                  <CloudConflictResolver />
-                )}
-                {cloud.mergeBaseWarning && <p className="notice" role="status">{cloud.mergeBaseWarning}</p>}
-                {!cloud.connected && cloud.status !== 'conflict' && ['create', 'open'].includes(setup) && (
-                  <div className="account-connect-actions">
-                    <p>
-                      {setup === 'open'
-                        ? 'В вашем аккаунте уже есть гардероб. Откройте его на этом устройстве: последующие изменения будут сохраняться автоматически.'
-                        : 'Разрешите сохранять в аккаунте вещи, фотографии, образы, покупки, планы и настройки гардероба. После подключения изменения будут сохраняться автоматически.'}
-                    </p>
-                    {setup === 'open' && <p>{wardrobeSummary(cloud.remote.snapshot)}</p>}
-                    <AppButton
-                      className="btn btn-primary"
-                      data-account-storage-setup={setup}
-                      disabled={busy || !cloud.online}
-                      onClick={() => connectAccount(setup === 'open' ? 'cloud' : 'local')}
-                    >
-                      <Icon name={setup === 'open' ? 'download' : 'cloud'} />
-                      {setup === 'open' ? 'Открыть мой гардероб' : 'Сохранять гардероб в аккаунте'}
-                    </AppButton>
-                  </div>
-                )}
-                {!cloud.connected && setup === 'loading' && (
-                  <p role="status">
-                    {cloud.busy ? 'Открываем данные вашего аккаунта…' : 'Обновите данные аккаунта, чтобы подключить сохранение.'}
-                  </p>
-                )}
-                {cloud.connected && cloud.status !== 'conflict' && (
-                  <>
-                    <p>Добавляйте вещи и собирайте образы. Сохранение уже включено на этом устройстве.</p>
-                    <div className="account-actions">
-                      <Link className="btn btn-primary" href="/wardrobe">Открыть гардероб</Link>
-                      <AppButton className="btn btn-secondary" onClick={closet.exportBackup}>
-                        Скачать резервную копию
-                      </AppButton>
-                    </div>
-                  </>
-                )}
-                <details open={(!cloud.connected && setup === 'choose') || cloud.status === 'conflict'}>
-                  <summary>
-                    {cloud.status === 'conflict' || (!cloud.connected && setup === 'choose')
-                      ? 'Выберите данные для сохранения'
-                      : 'Резервные копии и выбор данных'}
-                  </summary>
-                  {!cloud.connected && setup === 'choose' && (
-                    <p>
-                      На этом устройстве и в аккаунте уже есть данные. Проверьте их состав и
-                      подтвердите, какой гардероб использовать. Перед заменой можно скачать копию.
-                    </p>
-                  )}
-                <div className="account-copies">
-                  <section className="account-copy">
-                    <Icon name="monitor" />
-                    <h3>На этом устройстве</h3>
-                    <p>{wardrobeSummary(closet.state)}</p>
-                    <AppButton className="btn btn-secondary" onClick={closet.exportBackup}>
-                      <Icon name="download" />
-                      Скачать резервную копию
-                    </AppButton>
-                  </section>
-                  <section className="account-copy">
-                    <Icon name="cloud" />
-                    <h3>В облаке</h3>
-                    <p>
-                      {cloud.remote
-                        ? wardrobeSummary(cloud.remote.snapshot)
-                        : cloud.busy
-                          ? 'Проверяем облачную копию…'
-                          : 'Нажмите «Обновить данные аккаунта».'}
-                    </p>
-                    {cloud.remote && <span className="tag">Версия {cloud.remote.revision}</span>}
-                  </section>
-                </div>
-                {(!cloud.connected || cloud.status === 'conflict') && (
-                  <div className="account-connect-actions">
-                    <AppButton
-                      className="btn btn-primary"
-                      data-cloud-choice="local"
-                      disabled={busy || !cloud.remote || !cloud.online}
-                      onClick={() => confirm('local')}
-                    >
-                      <Icon name="upload" />
-                      {cloud.status === 'conflict'
-                        ? 'Сохранить гардероб этого устройства'
-                        : 'Загрузить мой гардероб в облако'}
-                    </AppButton>
-                    <AppButton
-                      className="btn btn-secondary"
-                      data-cloud-choice="cloud"
-                      disabled={busy || !cloud.remote?.snapshot || !cloud.online}
-                      onClick={() => confirm('cloud')}
-                    >
-                      <Icon name="download" />
-                      Открыть гардероб из облака
-                    </AppButton>
-                  </div>
-                )}
-                {!cloud.connected && (
-                  <p className="footnote">
-                    В облачную копию входят вещи, фотографии, образы, календарь, покупки, история
-                    носки, капсулы и поездки. Тема и фильтры списков остаются настройками браузера.
-                  </p>
-                )}
-                </details>
-              </section>
-            </div>
-          </div>
+          <details className="settings-card account-backup">
+            <summary>Резервная копия</summary>
+            <p className="footnote">
+              Гардероб и так хранится в аккаунте. При желании можно скачать его копию в файл.
+            </p>
+            <AppButton className="btn btn-secondary" onClick={closet.exportBackup}>
+              <Icon name="download" />
+              Скачать копию
+            </AppButton>
+          </details>
         </>
       ) : (
         <div className="row g-4 account-layout">
@@ -706,13 +488,11 @@ export default function AccountPage() {
                 <Icon name="devices" size={28} />
               </span>
               <h2>Ваш гардероб рядом</h2>
-              <p>Войдите на телефоне или другом компьютере, чтобы открыть свою облачную копию.</p>
+              <p>Войдите с одной почтой на телефоне и компьютере — вещи, фото и образы откроются сами.</p>
               <ul>
-                <li>Сначала выберите, какой гардероб сохранить.</li>
-                <li>При одновременных изменениях сайт предложит объединить данные и выбрать спорные поля.</li>
-                <li>
-                  В уже открытой вкладке можно редактировать локальный гардероб без интернета.
-                </li>
+                <li>Всё сохраняется в аккаунте автоматически, ничего нажимать не нужно.</li>
+                <li>Изменения с разных устройств объединяются сами.</li>
+                <li>Без интернета можно продолжать работу: изменения сохранятся, когда сеть вернётся.</li>
               </ul>
               <p className="footnote">
                 Аккаунт MyCloset отдельный от ChatGPT. Для работы с сайтом аккаунт ChatGPT не нужен.
@@ -734,53 +514,6 @@ export default function AccountPage() {
         <p className="notice notice-success" role="status">
           {success}
         </p>
-      )}
-      {confirmation && confirmation.userId === cloud.user?.id && (
-        <Modal
-          title={
-            confirmation.kind === 'local'
-              ? 'Сохранить этот гардероб в облаке?'
-              : 'Открыть облачный гардероб?'
-          }
-          onClose={() => {
-            if (!working) setConfirmation(null);
-          }}
-        >
-          <p className="confirm-copy">
-            {confirmation.kind === 'local'
-              ? 'Текущая облачная копия будет заменена гардеробом этого устройства, включая фотографии. Это разрешит дальнейшую автоматическую синхронизацию.'
-              : 'Гардероб на этом устройстве будет полностью заменён облачной копией. Несохранённые в облаке местные данные не объединяются с ней.'}
-          </p>
-          <div className="account-confirm-summaries">
-            <p>
-              <strong>На устройстве:</strong> {confirmation.local}
-            </p>
-            <p>
-              <strong>В облаке:</strong> {confirmation.remote}
-            </p>
-          </div>
-          <AppButton className="btn btn-secondary" onClick={closet.exportBackup}>
-            <Icon name="download" />
-            Сначала скачать резервную копию
-          </AppButton>
-          {confirmError && (
-            <p className="notice notice-error" role="alert">
-              {confirmError}
-            </p>
-          )}
-          <div className="form-actions">
-            <AppButton
-              className="btn btn-secondary"
-              disabled={working}
-              onClick={() => setConfirmation(null)}
-            >
-              Отмена
-            </AppButton>
-            <AppButton className="btn btn-primary" disabled={busy} onClick={chooseCopy}>
-              {working ? 'Подключаем…' : 'Подтвердить выбор'}
-            </AppButton>
-          </div>
-        </Modal>
       )}
     </section>
   );

@@ -206,3 +206,63 @@
     font-size: 13px;
   }
 }
+.account-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+  margin-bottom: 24px;
+}
+.account-summary .account-identity {
+  margin-bottom: 0;
+}
+.account-summary .account-identity h2 {
+  margin: 0 0 2px;
+  font-size: 22px;
+}
+.account-summary-side {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.account-summary-note {
+  flex-basis: 100%;
+  margin: 0;
+}
+.account-save-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 13px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--appearance-inset);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.account-save-pill .icon {
+  flex-shrink: 0;
+}
+.account-save-pill.is-saved {
+  color: var(--green);
+}
+.account-save-pill.is-error,
+.account-save-pill.is-conflict {
+  color: var(--rose-deep);
+}
+.account-backup summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.account-backup[open] summary {
+  margin-bottom: 10px;
+}
+@media (max-width: 575px) {
+  .account-summary-side {
+    width: 100%;
+    justify-content: space-between;
+  }
+}

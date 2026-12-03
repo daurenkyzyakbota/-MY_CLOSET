@@ -1,12 +1,11 @@
 'use client';
 
-import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useCloset } from '@/components/providers/closet-provider.jsx';
 import { useCloudSync } from '@/components/providers/cloud-sync-provider.jsx';
 import { useSocial } from '@/components/providers/social-provider.jsx';
 import { AppButton } from '@/components/ui/app-button.jsx';
-import { ConfirmDialog, Field, Icon, Modal } from '@/components/ui/ui.jsx';
+import { ConfirmDialog, Field, Modal } from '@/components/ui/ui.jsx';
 
 export default function AccountSocialPanel() {
   const closet = useCloset();
@@ -83,59 +82,35 @@ export default function AccountSocialPanel() {
       setBusy(false);
     }
   }
+  // Profile and community links live in the account details card above; this card
+  // only appears when there is something to do: a guest wardrobe or account removal.
+  if (!guestCount && !deletionAvailable && !success && !error && !copying && !deleting) return null;
   return (
     <section id="social-account" className="settings-card social-account-panel">
-      <p className="eyebrow">ВАШ ПРОФИЛЬ В MYCLOSET</p>
-      <h2>{social.profile ? `@${social.profile.username}` : 'Познакомимся поближе?'}</h2>
-      <p>
-        {social.profile
-          ? 'Образы, друзья и переписка привязаны к этому аккаунту. Личный гардероб хранится отдельно от публикаций.'
-          : 'Создайте профиль, чтобы делиться образами, находить друзей и общаться.'}
-      </p>
-      <div className="account-actions">
-        <Link
-          className="btn btn-primary"
-          href={social.profile ? `/people/${social.profile.username}` : '/community?tab=profile'}
-        >
-          <Icon name="user" />
-          {social.profile ? 'Мой профиль' : 'Создать профиль'}
-        </Link>
-        <Link className="btn btn-secondary" href="/community">
-          Сообщество
-        </Link>
-      </div>
+      <h2>Управление аккаунтом</h2>
       {guestCount > 0 && (
-        <div>
+        <div className="account-actions">
           <p className="footnote">
-            В браузере есть отдельный локальный гардероб без входа. Его можно скопировать в этот
-            аккаунт. Нынешняя копия аккаунта будет заменена; облачная сохранится.
+            В браузере есть гардероб, который вы вели без входа. Его вещи можно добавить в этот
+            аккаунт.
           </p>
           <AppButton className="btn btn-secondary" disabled={busy} onClick={() => setCopying(true)}>
             Перенести локальный гардероб
           </AppButton>
         </div>
       )}
-      <p className="footnote">
-        После выхода откроется отдельный гардероб без аккаунта. Данные разных аккаунтов не
-        смешиваются.
-      </p>
-      <AppButton
-        className="btn btn-danger"
-        disabled={!deletionAvailable}
-        onClick={() => {
-          setError('');
-          setPassword('');
-          setConfirmation('');
-          setDeleting(true);
-        }}
-      >
-        Удалить аккаунт
-      </AppButton>
-      {!deletionAvailable && (
-        <p className="footnote">
-          Удаление учётной записи станет доступно после подключения разрешённого способа управления
-          аккаунтами. Публикации и комментарии можно удалять по отдельности.
-        </p>
+      {deletionAvailable && (
+        <AppButton
+          className="btn btn-danger"
+          onClick={() => {
+            setError('');
+            setPassword('');
+            setConfirmation('');
+            setDeleting(true);
+          }}
+        >
+          Удалить аккаунт
+        </AppButton>
       )}
       {success && (
         <p className="notice" role="status">
@@ -150,13 +125,20 @@ export default function AccountSocialPanel() {
       {copying && (
         <ConfirmDialog
           title="Перенести локальный гардероб?"
-          description="Вещи, образы и остальные записи этого аккаунта в браузере будут заменены локальной копией. Синхронизация отключится. Облачная и исходная локальная копии сохранятся."
+          description="Вещи и образы, которые вы вели без входа, добавятся к гардеробу аккаунта и сохранятся в нём. Исходная копия без входа останется."
           onClose={() => setCopying(false)}
           onConfirm={async () => {
             await cloud.disconnect()?.catch(() => {});
-            await closet.importGuestWardrobe();
+            let applied = false;
+            try {
+              await closet.importGuestWardrobe();
+              applied = true;
+            } finally {
+              // Automatic joining merges the copied wardrobe with the account one.
+              cloud.resume();
+            }
             setCopying(false);
-            setSuccess('Гардероб перенесён. При желании подключите его синхронизацию ниже.');
+            setSuccess('Гардероб перенесён и сохранён в аккаунте.');
           }}
         />
       )}

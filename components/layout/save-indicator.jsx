@@ -39,23 +39,21 @@ export default function SaveIndicator({ onClick }) {
           : cloud.configured === false
             ? 'Облачное сохранение пока недоступно на этом сервере.'
             : status === 'conflict'
-              ? 'Сравните копии в аккаунте, чтобы объединить изменения.'
+              ? 'Откройте аккаунт, чтобы выбрать нужные варианты.'
               : status === 'error'
-                ? 'Откройте аккаунт, чтобы проверить синхронизацию.'
+                ? 'Сохранение в аккаунт повторится автоматически.'
                 : status === 'offline'
                   ? 'Изменения синхронизируются после восстановления сети.'
                   : cloud.connected
-                    ? 'Войдите с этой почтой на другом устройстве, чтобы открыть гардероб.'
-                    : 'Подключите аккаунт, чтобы открывать гардероб на других устройствах.';
+                    ? 'Гардероб хранится в аккаунте и открывается на любом устройстве после входа.'
+                    : cloud.user
+                      ? 'Открываем гардероб аккаунта.'
+                      : 'Войдите в аккаунт, чтобы гардероб был на всех устройствах.';
   const localIssue = closet.storageMode === 'memory' || localError;
-  const href = localIssue
-    ? '/settings'
-    : cloud.user && cloud.user.emailVerified !== false && !cloud.requiresHttps
-      ? '/account#cloud-sync'
-      : '/account';
+  const href = localIssue ? '/settings' : '/account';
   const action = localIssue
     ? 'Открыть настройки и резервные копии.'
-    : 'Открыть настройки аккаунта и синхронизации.';
+    : 'Открыть аккаунт.';
   const accessibleLabel = [label, detail, action].join(' ');
 
   return (

@@ -512,14 +512,20 @@ export default function DevicesPage() {
       {backup && (
         <ConfirmDialog
           title="Загрузить резервную копию?"
-          description="Локальный гардероб будет заменён копией, а синхронизация отключится. Облачная копия останется без изменений. Сначала сохраните резервную копию нынешних данных."
+          description="Гардероб будет заменён копией. Если вы вошли в аккаунт, копия сразу сохранится и в нём. Сначала сохраните резервную копию нынешних данных."
           onClose={() => setBackup(null)}
           onConfirm={async () => {
-            await importBackup(backup, {
-              beforeApply: async () => {
-                await cloud.disconnect()?.catch(() => {});
-              },
-            });
+            let applied = false;
+            try {
+              await importBackup(backup, {
+                beforeApply: async () => {
+                  await cloud.disconnect()?.catch(() => {});
+                },
+              });
+              applied = true;
+            } finally {
+              cloud.resume(applied ? 'local' : 'auto');
+            }
             setBackup(null);
           }}
         />
